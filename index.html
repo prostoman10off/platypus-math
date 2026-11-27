@@ -431,6 +431,29 @@
   let muted = false;
   let audio;
 
+  // iOS Safari: звук Web Audio глушится переключателем «Без звука» и требует
+  // разблокировки по касанию. Тихий зацикленный <audio> и audioSession
+  // переводят страницу в режим воспроизведения медиа.
+  const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAAA';
+  let silentEl;
+
+  function unlockAudio() {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      if (!silentEl) {
+        silentEl = new Audio(SILENT_WAV);
+        silentEl.setAttribute('playsinline', '');
+        silentEl.loop = true;
+        silentEl.play().catch(() => { silentEl = null; });
+      }
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state !== 'running') audio.resume();
+    } catch (e) { /* звук недоступен */ }
+  }
+
+  ['touchend', 'click'].forEach(ev =>
+    document.addEventListener(ev, unlockAudio, { passive: true }));
+
   function tone(freqs, dur = .12) {
     if (muted) return;
     try {
@@ -442,7 +465,7 @@
         const t = audio.currentTime + i * dur;
         osc.type = 'square';
         osc.frequency.value = f;
-        gain.gain.setValueAtTime(.06, t);
+        gain.gain.setValueAtTime(.15, t);
         gain.gain.exponentialRampToValueAtTime(.001, t + dur);
         osc.connect(gain);
         gain.connect(audio.destination);
@@ -833,7 +856,7 @@
   buildPad();
 
   $('start').onclick = () => {
-    tone([]); // «будим» звук по первому касанию
+    unlockAudio(); // «будим» звук по первому касанию
     showMenu();
   };
   $('left').onclick = () => move(-1);
