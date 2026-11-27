@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Утконос и таблица умножения</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: #171a30;
+    color: #fff;
+    font: 17px system-ui, sans-serif;
+  }
+
+  main { max-width: 720px; margin: auto; padding: 16px; }
+  h1 { font-size: clamp(23px, 5vw, 34px); margin: 0 0 12px; }
+  .hud { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+
+  #scene {
+    --step: clamp(46px, 10vw, 70px);
+    --ground: 36px;
+    position: relative;
+    overflow: hidden;
+    height: clamp(155px, 42vw, 255px);
+    border: 4px solid #0b1020;
+    border-radius: 12px;
+    isolation: isolate;
+    background:
+      radial-gradient(ellipse at 17% 87%, #57af8e 0 21%, transparent 22%),
+      radial-gradient(ellipse at 77% 93%, #77bf93 0 30%, transparent 31%),
+      linear-gradient(#63baf5, #d9f7ff);
+  }
+
+  #scene.boss {
+    background:
+      radial-gradient(ellipse at 75% 90%, #553963 0 34%, transparent 35%),
+      linear-gradient(#201c3c, #834569);
+  }
+
+  #track {
+    position: absolute;
+    bottom: var(--ground);
+    left: 24%;
+    transform: translateX(calc(var(--offset, 0) * var(--step)));
+    transition: transform .22s steps(5);
+  }
+
+  #grass {
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--ground);
+    border-top: 8px solid #73c64d;
+    background: repeating-conic-gradient(#77503c 0% 25%, #9a6949 0% 50%) 0 0 / 24px 24px;
+  }
+
+  .item {
+    position: absolute;
+    bottom: 0;
+    left: calc(var(--slot) * var(--step));
+    transform: translateX(-50%);
+    font-size: 37px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .item.dragon { font-size: 70px; }
+  .item.cleared { opacity: .35; }
+
+  #hero {
+    position: absolute;
+    left: calc(24% - 26px);
+    bottom: var(--ground);
+    width: 52px;
+    height: 36px;
+    filter: drop-shadow(2px 3px 0 #2225);
+  }
+
+  #hero.hop { animation: hop .32s ease-out; }
+  @keyframes hop {
+    0%, 100% { transform: translateY(0); }
+    45% { transform: translateY(-33px); }
+  }
+
+  #message { min-height: 2.8em; margin: 10px 0; }
+  .controls, .answer-row { display: flex; gap: 8px; }
+  .controls button { flex: 1; }
+  button, input {
+    min-height: 48px;
+    border: 0;
+    border-radius: 9px;
+    font: inherit;
+  }
+
+  button {
+    padding: 8px 12px;
+    background: #ffd76b;
+    color: #262035;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #79d9ff; outline-offset: 3px; }
+
+  form { padding: 12px; margin-bottom: 10px; border-radius: 10px; background: #2c3150; }
+  #question { display: block; font-size: 25px; font-weight: 700; margin-bottom: 8px; }
+  input { min-width: 0; width: 100%; padding: 8px; color: #171a30; }
+  #restart { margin-top: 8px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #track { transition: none; }
+    #hero.hop { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Утконос и таблица умножения</h1>
+  <div class="hud">
+    <strong id="level"></strong>
+    <strong id="lives"></strong>
+  </div>
+
+  <div id="scene" aria-hidden="true">
+    <div id="grass"></div>
+    <div id="track"></div>
+    <svg id="hero" viewBox="0 0 26 18" shape-rendering="crispEdges">
+      <path fill="#362132" d="M0 11h6V8h5V5h4V2h6v2h2v4h3v5h-6v3h-4v2h-4v-2H7v-2H0z"/>
+      <path fill="#986044" d="M1 12h6V9h5V6h4V3h5v2h1v6h-3v4h-6v-1H8v-1H1z"/>
+      <path fill="#dda66e" d="M8 11h10v3h-5v-1H8z"/>
+      <path fill="#f5bb55" d="M20 8h5v4h-6v-2h1zM12 15h4v2h-4z"/>
+      <path fill="#fff" d="M18 5h3v3h-3z"/>
+      <path fill="#171a30" d="M20 6h1v2h-1z"/>
+    </svg>
+  </div>
+
+  <p id="message" role="status"></p>
+
+  <form id="quiz" hidden>
+    <label id="question" for="answer"></label>
+    <div class="answer-row">
+      <input id="answer" type="text" inputmode="numeric" pattern="[0-9]{1,2}"
+             maxlength="2" autocomplete="off" enterkeyhint="done" required
+             placeholder="Ответ">
+      <button type="submit">Проверить</button>
+    </div>
+  </form>
+
+  <div class="controls">
+    <button id="left" type="button" aria-label="Шаг назад">◀ Назад</button>
+    <button id="jump" type="button">Прыжок</button>
+    <button id="right" type="button" aria-label="Шаг вперёд">Вперёд ▶</button>
+  </div>
+  <button id="restart" type="button" hidden>Играть заново</button>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const stages = [2, 3, 4, 5, 6, 7, 8, 9];
+  const hazards = [
+    ['🪨', 'Камень'], ['💦', 'Лужа'], ['🐢', 'Черепаха'],
+    ['🦘', 'Кенгуру'], ['🦔', 'Ёжик'], ['🦀', 'Краб']
+  ];
+  const finish = 10;
+  let stage, lives, pos, mistakes, obstacles, active, ended;
+
+  function shuffle(items) {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function problems(tables) {
+    const factors = shuffle([2, 3, 4, 5, 6, 7, 8, 9]);
+    return tables.map((a, i) => ({ a, b: factors[i] }));
+  }
+
+  function tile(slot, icon, extra = '') {
+    const el = document.createElement('span');
+    el.className = `item ${extra}`;
+    el.textContent = icon;
+    el.style.setProperty('--slot', slot);
+    $('track').append(el);
+    return el;
+  }
+
+  function update() {
+    $('lives').textContent = `♥ Жизни: ${lives}`;
+    $('track').style.setProperty('--offset', -pos);
+    $('left').disabled = ended || !!active || pos === 0;
+    $('right').disabled = ended || !!active;
+    $('jump').disabled = ended || !!active;
+  }
+
+  function say(text) { $('message').textContent = text; }
+
+  function loadStage(prefix = '') {
+    const boss = stage === stages.length;
+    pos = 0;
+    mistakes = 0;
+    active = null;
+    $('quiz').hidden = true;
+    $('track').replaceChildren();
+    $('scene').classList.toggle('boss', boss);
+    $('level').textContent = boss
+      ? 'Финал: дракон'
+      : `Уровень ${stage + 1}/8 · ×${stages[stage]}`;
+
+    if (boss) {
+      obstacles = [{
+        slot: 8, name: 'Дракон', questions: problems(shuffle(stages)),
+        done: 0, el: tile(8, '🐉', 'dragon')
+      }];
+    } else {
+      const examples = problems(Array(4).fill(stages[stage]));
+      obstacles = shuffle(hazards).slice(0, 4).map(([icon, name], i) => {
+        const slot = 2 + i * 2;
+        return { slot, name, questions: [examples[i]], done: 0, el: tile(slot, icon) };
+      });
+    }
+    tile(finish, '🏁');
+    say(prefix + (boss
+      ? 'Чтобы победить дракона, реши 8 примеров — по одному из каждой таблицы.'
+      : 'Веди утконоса к флагу. Чтобы пройти препятствие, реши пример.'));
+    update();
+  }
+
+  function hop() {
+    const hero = $('hero');
+    hero.classList.remove('hop');
+    void hero.offsetWidth;
+    hero.classList.add('hop');
+  }
+
+  function ask() {
+    const { a, b } = active.questions[active.done];
+    const round = active.questions.length > 1 ? ` (${active.done + 1}/8)` : '';
+    $('question').textContent = `${active.name}${round}: ${a} × ${b} = ?`;
+    $('answer').value = '';
+    $('quiz').hidden = false;
+  }
+
+  function end(text) {
+    ended = true;
+    active = null;
+    $('quiz').hidden = true;
+    $('restart').hidden = false;
+    say(text);
+    update();
+  }
+
+  function move(delta) {
+    if (ended || active || pos + delta < 0) return;
+    pos += delta;
+    active = obstacles.find(o => o.slot === pos && o.done < o.questions.length) || null;
+
+    if (active) {
+      say('Реши пример, чтобы пройти.');
+      ask();
+    } else if (pos === finish) {
+      const bonus = mistakes === 0 ? 'Без ошибок! +1 жизнь. ' : '';
+      if (bonus) lives++;
+      if (stage === stages.length) {
+        end(bonus + 'Победа! Утконос одолел дракона и добрался до флага.');
+      } else {
+        stage++;
+        loadStage(bonus);
+      }
+    }
+    update();
+  }
+
+  $('quiz').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!active || ended) return;
+    const { a, b } = active.questions[active.done];
+
+    if (Number($('answer').value) !== a * b) {
+      lives--;
+      mistakes++;
+      pos = active.slot - 1;
+      active = null;
+      $('quiz').hidden = true;
+      const correction = `${a} × ${b} = ${a * b}. `;
+      if (lives === 0) {
+        end(correction + 'Жизни закончились. Хочешь попробовать ещё раз?');
+      } else {
+        say(correction + '−1 жизнь и шаг назад. Нажми «Вперёд» и попробуй снова.');
+      }
+    } else {
+      active.done++;
+      hop();
+      if (active.done < active.questions.length) {
+        say('Верно! Дракон стал слабее.');
+        ask();
+      } else {
+        active.el.classList.add('cleared');
+        active = null;
+        $('quiz').hidden = true;
+        say('Верно! Путь свободен.');
+      }
+    }
+    update();
+  });
+
+  function start() {
+    stage = 0;
+    lives = 3;
+    ended = false;
+    $('restart').hidden = true;
+    loadStage();
+  }
+
+  $('left').onclick = () => move(-1);
+  $('right').onclick = () => move(1);
+  $('jump').onclick = hop;
+  $('restart').onclick = start;
+
+  document.addEventListener('keydown', event => {
+    if (ended || active || event.target.matches('input, button')) return;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', ' '].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === 'ArrowLeft') move(-1);
+    else if (event.key === 'ArrowRight') move(1);
+    else hop();
+  });
+
+  start();
+</script>
+</body>
+</html>
